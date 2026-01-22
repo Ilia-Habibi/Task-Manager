@@ -3,7 +3,7 @@ Task Manager CLI
 A simple command-line task manager with local JSON storage
 """
 
-import json, os
+import json, os, sys
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -160,3 +160,118 @@ class TaskManager:
         self.save_tasks()
         return True
     
+class CLIHandler:
+    """Handles command-line interface operations"""
+
+    def __init__(self, task_manager: TaskManager):
+        """
+        Initialize CLI handler
+
+        Args:
+            task_manager: TaskManager instance
+        """
+        self.task_manager = task_manager
+
+    def show_help(self) -> None:
+        """Display help message with available commands"""
+        help_text = """
+Task Manager CLI - Help
+=======================
+Commands:
+  add <description>    Add a new task
+  list                 Show all tasks
+  remove <id>          Remove a task by ID
+  clear                Remove all tasks
+  help                 Show this help message
+  exit                 Exit the program
+
+Examples:
+  python task_manager.py add "Buy groceries"
+  python task_manager.py list
+  python task_manager.py remove 3
+  python task_manager.py clear
+"""
+        print(help_text)
+
+    def handle_add(self, title: str) -> None:
+        """Handle add command"""
+        if not title:
+            print("Error: Task description cannot be empty")
+            return
+        
+        task = self.task_manager.add_task(title)
+        print(f"✅ Task added successfully! (ID: {task.id})")
+
+    def handle_list(self) -> None:
+        """Handle list command"""
+        self.task_manager.list_tasks()
+
+    def handle_remove(self, task_id_str: str) -> None:
+        """Handle remove command"""
+        try:
+            task_id = int(task_id_str)
+        except ValueError:
+            print(f"Error: '{task_id_str}' is not a valid task ID")
+            return
+
+        if self.task_manager.remove_task(task_id):
+            print(f"✅ Task {task_id} removed seccessfully")
+        else:
+            print(f"❌ Task {task_id} not found") 
+
+    def handle_clear(self) -> None:
+        """Handle clear command"""
+        if not self.task_manager.tasks:
+            print("No tasks to clear")
+            return
+        
+        confirm = input("Are you sure you want to remove ALL tasks? (y/n): ")
+        if confirm.lower() == 'y':
+            self.task_manager.clear_all()
+            print("✅ All tasks removed")
+        else:
+            print("Clear operation cancelled")
+
+    def parse_arguments(self, args: List[str]) -> None:
+        """
+        Parse command-line arguments
+        
+        Args:
+            args: List of command-line arguments
+        """
+        if len(args) < 2:
+            self.show_help()
+            return
+        
+        command = args[1].lower()
+        if command == 'add':
+            if len(args) < 3:
+                print("Error: Please provide a task description")
+                return
+            self.handle_add(' '.join(args[2:]))
+        elif command == 'list':
+            self.handle_list()
+        elif command == 'remove':
+            if len(args) < 3:
+                print("Error: Please provide a task ID to remove")
+                return
+            self.handle_remove(args[2])
+        elif command == 'clear':
+            self.handle_clear()
+        elif command == 'help':
+            self.show_help()
+        else:
+            print(f"Error: Unknown command '{command}'")
+            print("Type 'help' to see available commands")
+
+def main():
+    """Main entry point for thr application"""
+    # Initialize task manager and CLI handler
+    manager = TaskManager()
+    cli = CLIHandler(manager)
+
+    # Parse command-line arguments
+    cli.parse_arguments(sys.argv)
+
+if __name__ == "__main__":
+    main()
