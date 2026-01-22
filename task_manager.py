@@ -5,7 +5,7 @@ A simple command-line task manager with local JSON storage
 
 import json, os
 from datetime import datetime
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 class Task:
     """Represents a single task item"""
@@ -43,7 +43,7 @@ class Task:
     
     def __str__(self) -> str:
         """String representation of the task"""
-        status = "✓" if self.completed else "▢"
+        status = "✅" if self.completed else "⏳"
         return f"{self.id}. [{status}] {self.title}"
 
 class TaskManager:
@@ -81,3 +81,82 @@ class TaskManager:
                 json.dump(tasks_data, file, indent=2, ensure_ascii=False)
         except IOError as e:
             print(f"Error saving tasks: {e}")
+
+    def get_next_id(self) -> int:
+        """Get the next available task ID"""
+        if not self.tasks:
+            return 1
+        return max(task.id for task in self.tasks) + 1
+    
+    def add_task(self, title: str) -> Task:
+        """
+        Add a new task
+        
+        Args:
+            title: Task description
+
+        Returns:
+            The created Task object
+        """
+        task_id = self.get_next_id()
+        new_task = Task(task_id, title)
+        self.tasks.append(new_task)
+        self.save_tasks()
+        return new_task
+    
+    def list_tasks(self) -> None:
+        """Display all tasks"""
+        if not self.tasks:
+            print("No tasks found. Add a task using 'add' command.")
+            return
+        
+        print(f"\n📋 Your Tasks ({len(self.tasks)} total):")
+        print("-" * 40)
+        for task in self.tasks:
+            print(task)
+        print("-" * 40)
+
+    def remove_task(self, task_id: int) -> bool:
+        """
+        Remove a task by ID
+
+        Args:
+            task_id: ID of the task to remove
+
+        Returns:
+            True if the task was removed, False if not found
+        """
+        temp_count = len(self.tasks)
+        self.tasks = [task for task in self.tasks if task.id != task_id]
+
+        if len(self.tasks) < temp_count:
+            self.save_tasks()
+            return True
+        return False
+    
+    def find_task(self, task_id: int) -> Optional[Task]:
+        """
+        Find a task by ID
+
+        Args:
+            task_id: ID of the task to find
+
+        Returns:
+            Task object if found, None otherwise
+        """
+        for task in self.tasks:
+            if task.id == task_id:
+                return task
+        return None
+    
+    def clear_all(self) -> bool:
+        """
+        Remove all tasks
+
+        Returns:
+            True if tasks were cleared
+        """
+        self.tasks = []
+        self.save_tasks()
+        return True
+    
