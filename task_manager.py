@@ -103,22 +103,18 @@ class Task:
         return (f"{Colors.BOLD}{self.id}.{Colors.RESET} {status} "
                 f"{priority} {cat} {title_style}{self.title}{Colors.RESET}{deadline}")
 
+# --- Task Manager Class ---
 class TaskManager:
-    """Manages a collection of tasks with file persistence"""
+    """Manages a collection of tasks, handling file I/O and core logic"""
 
     def __init__(self, filename: str = 'tasks.json'):
-        """
-        Initialize the task manager
-        
-        Args:
-            filename: JSON file for storing tasks
-        """ 
+        """Initializes the TaskManager, loading tasks from the specified file""" 
         self.filename = filename
         self.tasks: List[Task] = []
         self.load_tasks()
 
     def load_tasks(self) -> None:
-        """Load tasks from JSON file"""
+        """Loads tasks from the JSON file into memory"""
         try:
             if os.path.exists(self.filename):
                 with open(self.filename, 'r', encoding='utf-8') as file:
@@ -127,95 +123,83 @@ class TaskManager:
             else:
                 self.tasks = []
         except (json.JSONDecodeError, IOError) as e:
-            print(f"Error loading tasks: {e}")
+            print(f"{Colors.RED}Error saving tasks: {e}{Colors.RESET}")
             self.tasks = []
 
     def save_tasks(self) -> None:
-        """Save tasks to JSON file"""
+        """Saves the current list of tasks to the JSON file"""
         try:
             tasks_data = [task.to_dict() for task in self.tasks]
             with open(self.filename, 'w', encoding='utf-8') as file:
                 json.dump(tasks_data, file, indent=2, ensure_ascii=False)
         except IOError as e:
-            print(f"Error saving tasks: {e}")
+            print(f"{Colors.RED}Error saving tasks: {e}{Colors.RESET}")
 
     def get_next_id(self) -> int:
-        """Get the next available task ID"""
+        """Calculates the next available ID for a new task"""
         if not self.tasks:
             return 1
         return max(task.id for task in self.tasks) + 1
     
-    def add_task(self, title: str) -> Task:
-        """
-        Add a new task
-        
-        Args:
-            title: Task description
-
-        Returns:
-            The created Task object
-        """
+    def add_task(self, title: str, priority: str, category: str, deadline: Optional[str]) -> Task:
+        """Adds a new task to the list and saves it"""
         task_id = self.get_next_id()
-        new_task = Task(task_id, title)
+        new_task = Task(task_id, title, priority, category, deadline)
         self.tasks.append(new_task)
         self.save_tasks()
         return new_task
     
-    def list_tasks(self) -> None:
-        """Display all tasks"""
-        if not self.tasks:
-            print("No tasks found. Add a task using 'add' command.")
-            return
-        
-        print(f"\n📋 Your Tasks ({len(self.tasks)} total):")
-        print("-" * 40)
-        for task in self.tasks:
-            print(task)
-        print("-" * 40)
-
-    def remove_task(self, task_id: int) -> bool:
-        """
-        Remove a task by ID
-
-        Args:
-            task_id: ID of the task to remove
-
-        Returns:
-            True if the task was removed, False if not found
-        """
-        temp_count = len(self.tasks)
-        self.tasks = [task for task in self.tasks if task.id != task_id]
-
-        if len(self.tasks) < temp_count:
-            self.save_tasks()
-            return True
-        return False
-    
     def find_task(self, task_id: int) -> Optional[Task]:
-        """
-        Find a task by ID
-
-        Args:
-            task_id: ID of the task to find
-
-        Returns:
-            Task object if found, None otherwise
-        """
+        """Finds a task by its ID"""
         for task in self.tasks:
             if task.id == task_id:
                 return task
         return None
-    
-    def clear_all(self) -> bool:
-        """
-        Remove all tasks
 
-        Returns:
-            True if tasks were cleared
-        """
+    def remove_task(self, task_id: int) -> bool:
+        """Removes a task by its ID and saves the changes"""
+        task = self.find_task(task_id)
+        if task:
+            self.tasks.remove(task)
+            self.save_tasks()
+            return True
+        return False
+    
+    def toggle_task_status(self, task_id: int, status: bool) -> bool:
+        """Sets a task's completion status (done/undone)"""
+        task = self.find_task(task_id)
+        if task:
+            task.mark_completed(status)
+            self.save_tasks()
+            return True
+        return False
+    
+    def edit_task(self, task_id: int, new_title: str) -> bool:
+        """Updates the title of an existing task"""
+        task = self.find_task(task_id)
+        if task:
+            task.title = new_title
+            self.save_tasks()
+            return True
+        return False
+
+    def search_tasks(self, query: str) -> List[Task]:
+        """Searches for tasks where the query matches the title or category"""
+        query_lower = query.lower()
+        return [t for t in self.tasks if query_lower in t.title.lower() or query_lower in t.category.lower()]
+
+    def get_filtered_tasks(self, filter_by: str = 'all') -> List[Task]:
+        """Returns a list of tasks based on a filter ('all', 'done', 'todo')"""
+        if filter_by == 'done':
+            return [t for t in self.tasks if t.completed]
+        elif filter_by == 'todo':
+            return [t for t in self.tasks if not t.completed]
+        return self.tasks
+
+    def clear_all(self) -> None:
+        """Deletes all tasks"""
         self.tasks = []
         self.save_tasks()
-        return True
     
 class CLIHandler:
     """Handles command-line interface operations"""
