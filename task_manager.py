@@ -1,11 +1,29 @@
 """
 Task Manager CLI
-A simple command-line task manager with local JSON storage
+A robust command-line task manager with priorities, deadlines, and categories
 """
 
 import json, os, sys
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
+
+# --- ANSI color codes for terminal output ---
+class Colors:
+    HEADER = '\033[95m'
+    BLUE = '\033[94m'
+    GREEN = '\033[92m'
+    CYAN = '\033[96m'
+    YELLOW = '\033[93m'
+    RED = '\033[91m'
+    BOLD = '\033[1m'
+    UNDERLINE = '\033[4m'
+    RESET = '\033[0m'
+
+    @staticmethod
+    def get_priority_color(priority: str) -> str:
+        if priority.lower() == 'high': return Colors.RED
+        if priority.lower() == 'medium': return Colors.YELLOW
+        return Colors.BLUE
 
 class Task:
     """Represents a single task item"""
