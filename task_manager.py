@@ -201,118 +201,228 @@ class TaskManager:
         self.tasks = []
         self.save_tasks()
     
+# --- CLI Handler Class ---
 class CLIHandler:
-    """Handles command-line interface operations"""
+    """Handles parsing command-line arguments and executing the corresponding commands"""
 
     def __init__(self, task_manager: TaskManager):
-        """
-        Initialize CLI handler
-
-        Args:
-            task_manager: TaskManager instance
-        """
-        self.task_manager = task_manager
+        """Initializes the CLIHandler with a TaskManager instance"""
+        self.tm = task_manager
 
     def show_help(self) -> None:
-        """Display help message with available commands"""
-        help_text = """
-Task Manager CLI - Help
-=======================
-Commands:
-  add <description>    Add a new task
-  list                 Show all tasks
-  remove <id>          Remove a task by ID
-  clear                Remove all tasks
-  help                 Show this help message
-  exit                 Exit the program
+       """Displays the detailed help message for the application"""
+       print(f"""
+{Colors.HEADER}Task Manager CLI{Colors.RESET}
+================
+A dependency-free CLI for managing your daily tasks
 
-Examples:
-  python task_manager.py add "Buy groceries"
-  python task_manager.py list
-  python task_manager.py remove 3
-  python task_manager.py clear
-"""
-        print(help_text)
+{Colors.BOLD}Usage:{Colors.RESET}
+  python {os.path.basename(__file__)} [command] [arguments]
 
-    def handle_add(self, title: str) -> None:
-        """Handle add command"""
+{Colors.BOLD}Commands:{Colors.RESET}
+  {Colors.GREEN}add{Colors.RESET} <title> [-p P] [-c C] [-d D]  Add a new task.
+    -p: Priority (High, Medium, Low). Default: Low.
+    -c: Category name. Default: General.
+    -d: Deadline in YYYY-MM-DD format.
+  
+  {Colors.GREEN}list{Colors.RESET} [all|done|todo]           Show tasks. Default: all.
+  {Colors.GREEN}done{Colors.RESET} <id>                      Mark a task as completed.
+  {Colors.GREEN}undone{Colors.RESET} <id>                    Mark a task as not completed.
+  {Colors.GREEN}edit{Colors.RESET} <id> <new title>          Update a task's title.
+  {Colors.GREEN}search{Colors.RESET} <keyword>               Search tasks by title or category.
+  {Colors.GREEN}remove{Colors.RESET} <id>                    Delete a task by its ID.
+  {Colors.GREEN}clear{Colors.RESET}                          Delete ALL tasks permanently.
+  {Colors.GREEN}help{Colors.RESET}                           Show this help message.
+
+{Colors.BOLD}Examples:{Colors.RESET}
+  python {os.path.basename(__file__)} add "Fix the main bug" -p High -c Work
+  python {os.path.basename(__file__)} add "Review PR #123" -p Medium -c Work -d 2026-02-15
+  python {os.path.basename(__file__)} list todo
+  python {os.path.basename(__file__)} done 1
+""")
+
+    def _parse_flags(self, args: List[str]) -> Tuple[str, str, str, Optional[str]]:
+        """A simple manual parser to extract title and flags (-p, -c, -d) from arguments"""
+        # Default values
+        priority, category, deadline = 'Low', 'General', None
+        
+        title_parts = []
+        i = 0
+        while i < len(args):
+            arg = args[i]
+            if arg == '-p' and i + 1 < len(args):
+                # Capitalize to ensure consistency (e.g., 'high' -> 'High')
+                priority = args[i+1].capitalize()
+                i += 2
+            elif arg == '-c' and i + 1 < len(args):
+                category = args[i+1]
+                i += 2
+            elif arg == '-d' and i + 1 < len(args):
+                deadline = args[i+1]
+                i += 2
+            else:
+                title_parts.append(arg)
+                i += 1
+                
+        title = " ".join(title_parts)
+        return title, priority, category, deadline
+    
+    def handle_add(self, args: List[str]) -> None:
+        """Handles the 'add' command"""
+        if not args:
+            print(f"{Colors.RED}Error: Missing task title.{Colors.RESET} Use 'help' for details.")
+            return
+        
+        title, priority, category, deadline = self._parse_flags(args)
+        
         if not title:
-            print("Error: Task description cannot be empty")
+             print(f"{Colors.RED}Error: Task title cannot be empty.{Colors.RESET}")
+             return
+
+        if priority.capitalize() not in ['High', 'Medium', 'Low']:
+            print(f"{Colors.RED}Error: Invalid priority '{priority}'. Use High, Medium, or Low.{Colors.RESET}")
             return
+
+        task = self.tm.add_task(title, priority.capitalize(), category, deadline)
+        print(f"{Colors.GREEN}✅ Task added!{Colors.RESET} (ID: {task.id})")
+
+    def handle_list(self, args: List[str]) -> None:
+        """Handles the 'list' command with optional filtering"""
+        filter_mode = args[0].lower() if args else 'all'
+        if filter_mode not in ['all', 'done', 'todo']:
+            print(f"{Colors.RED}Error: Invalid filter '{filter_mode}'. Use 'all', 'done', or 'todo'.{Colors.RESET}")
+            return
+
+        tasks = self.tm.get_filtered_tasks(filter_mode)
+
+        if not tasks:
+            print(f"\nNo '{filter_mode}' tasks found.")
+            return
+
+        print(f"\n{Colors.HEADER}📋 Your Tasks ({filter_mode.capitalize()}):{Colors.RESET}")
+        print("-" * 70)
         
-        task = self.task_manager.add_task(title)
-        print(f"✅ Task added successfully! (ID: {task.id})")
+        # Sort by completion status (incomplete first), then by priority level.
+        priority_order = {'High': 0, 'Medium': 1, 'Low': 2}
+        tasks.sort(key=lambda t: (t.completed, priority_order.get(t.priority, 3)))
 
-    def handle_list(self) -> None:
-        """Handle list command"""
-        self.task_manager.list_tasks()
+        for task in tasks:
+            print(task)
+        print("-" * 70)
 
-    def handle_remove(self, task_id_str: str) -> None:
-        """Handle remove command"""
+    def handle_status(self, args: List[str], completed: bool) -> None:
+        """Handles 'done' and 'undone' commands"""
+        if not args:
+            print(f"{Colors.RED}Error: Please provide a task ID.{Colors.RESET}")
+            return
         try:
-            task_id = int(task_id_str)
+            task_id = int(args[0])
+            if self.tm.toggle_task_status(task_id, completed):
+                action = "completed" if completed else "pending"
+                print(f"{Colors.GREEN}Task {task_id} marked as {action}.{Colors.RESET}")
+            else:
+                print(f"{Colors.RED}Error: Task with ID {task_id} not found.{Colors.RESET}")
         except ValueError:
-            print(f"Error: '{task_id_str}' is not a valid task ID")
+            print(f"{Colors.RED}Error: Invalid ID. Please provide a number.{Colors.RESET}")
+
+    def handle_search(self, args: List[str]) -> None:
+        """Handles the 'search' command"""
+        if not args:
+            print(f"{Colors.RED}Error: Please provide a search keyword.{Colors.RESET}")
             return
-
-        if self.task_manager.remove_task(task_id):
-            print(f"✅ Task {task_id} removed seccessfully")
-        else:
-            print(f"❌ Task {task_id} not found") 
-
-    def handle_clear(self) -> None:
-        """Handle clear command"""
-        if not self.task_manager.tasks:
-            print("No tasks to clear")
-            return
+        query = " ".join(args)
+        results = self.tm.search_tasks(query)
         
-        confirm = input("Are you sure you want to remove ALL tasks? (y/n): ")
-        if confirm.lower() == 'y':
-            self.task_manager.clear_all()
-            print("✅ All tasks removed")
+        print(f"\n{Colors.HEADER}🔍 Search results for '{query}':{Colors.RESET}")
+        print("-" * 70)
+        if not results:
+            print("No matching tasks found.")
         else:
-            print("Clear operation cancelled")
+            for task in results:
+                print(task)
+        print("-" * 70)
 
-    def parse_arguments(self, args: List[str]) -> None:
-        """
-        Parse command-line arguments
-        
-        Args:
-            args: List of command-line arguments
-        """
+    def handle_edit(self, args: List[str]) -> None:
+        """Handles the 'edit' command"""
         if len(args) < 2:
+            print(f"{Colors.RED}Error: Incorrect usage. Use: edit <id> <new title>{Colors.RESET}")
+            return
+        try:
+            task_id = int(args[0])
+            new_title = " ".join(args[1:])
+            if self.tm.edit_task(task_id, new_title):
+                print(f"{Colors.GREEN}Task {task_id} title updated.{Colors.RESET}")
+            else:
+                print(f"{Colors.RED}Error: Task with ID {task_id} not found.{Colors.RESET}")
+        except ValueError:
+            print(f"{Colors.RED}Error: Invalid ID. Please provide a number.{Colors.RESET}")
+
+    
+    def handle_remove(self, args: List[str]) -> None:
+        """Handles the 'remove' command"""
+        if not args:
+            print(f"{Colors.RED}Error: Please provide a task ID to remove.{Colors.RESET}")
+            return
+        try:
+            task_id = int(args[0])
+            if self.tm.remove_task(task_id):
+                print(f"{Colors.GREEN}🗑️ Task {task_id} removed.{Colors.RESET}")
+            else:
+                print(f"{Colors.RED}Error: Task with ID {task_id} not found.{Colors.RESET}")
+        except ValueError:
+            print(f"{Colors.RED}Error: Invalid ID. Please provide a number.{Colors.RESET}")
+    
+
+    def handle_clear(self, args: List[str]) -> None:
+        """Handles the 'clear' command with confirmation"""
+        # The args parameter is unused but kept for consistent command handler signature
+        if not self.tm.tasks:
+            print("No tasks to clear.")
+            return
+
+        confirm = input(f"{Colors.YELLOW}Are you sure you want to remove ALL tasks? This is permanent. (y/n): {Colors.RESET}")
+        if confirm.lower() == 'y':
+            self.tm.clear_all()
+            print(f"{Colors.GREEN}✅ All tasks have been cleared.{Colors.RESET}")
+        else:
+            print("Clear operation cancelled.")
+
+    def run(self, argv: List[str]) -> None:
+        """The main entry point for the CLI, parsing and dispatching commands"""
+        if len(argv) < 2 or argv[1].lower() in ['-h', '--help', 'help']:
             self.show_help()
             return
-        
-        command = args[1].lower()
-        if command == 'add':
-            if len(args) < 3:
-                print("Error: Please provide a task description")
-                return
-            self.handle_add(' '.join(args[2:]))
-        elif command == 'list':
-            self.handle_list()
-        elif command == 'remove':
-            if len(args) < 3:
-                print("Error: Please provide a task ID to remove")
-                return
-            self.handle_remove(args[2])
-        elif command == 'clear':
-            self.handle_clear()
-        elif command == 'help':
-            self.show_help()
+
+        command = argv[1].lower()
+        args = argv[2:]
+
+        # A dictionary to map command strings to their handler methods
+        commands = {
+            'add': self.handle_add,
+            'list': self.handle_list,
+            'done': lambda a: self.handle_status(a, True),
+            'undone': lambda a: self.handle_status(a, False),
+            'edit': self.handle_edit,
+            'search': self.handle_search,
+            'remove': self.handle_remove,
+            'clear': self.handle_clear,
+        }
+
+        handler = commands.get(command)
+        if handler:
+            handler(args)
         else:
-            print(f"Error: Unknown command '{command}'")
-            print("Type 'help' to see available commands")
+            print(f"{Colors.RED}Unknown command: '{command}'{Colors.RESET}")
+            self.show_help()
 
 def main():
-    """Main entry point for thr application"""
-    # Initialize task manager and CLI handler
+    """Main function to run the Task Manager application"""
+    # This line enables ANSI color support on Windows command prompt
+    os.system('') 
+    
     manager = TaskManager()
     cli = CLIHandler(manager)
-
-    # Parse command-line arguments
-    cli.parse_arguments(sys.argv)
+    cli.run(sys.argv)
 
 if __name__ == "__main__":
     main()
