@@ -1,14 +1,16 @@
 """
 Task Manager CLI
 A robust command-line task manager with priorities, deadlines, and categories
+This application is built with zero external dependencies
 """
 
 import json, os, sys
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
-# --- ANSI color codes for terminal output ---
+# --- ANSI Color Codes for Terminal Output ---
 class Colors:
+    """A utility class to hold ANSI color codes for terminal output styling"""
     HEADER = '\033[95m'
     BLUE = '\033[94m'
     GREEN = '\033[92m'
@@ -21,48 +23,85 @@ class Colors:
 
     @staticmethod
     def get_priority_color(priority: str) -> str:
+        """REturns the appropriate color based on task priority"""
         if priority.lower() == 'high': return Colors.RED
         if priority.lower() == 'medium': return Colors.YELLOW
-        return Colors.BLUE
+        return Colors.BLUE # Low priority
 
+# --- Task Class ---
 class Task:
-    """Represents a single task item"""
+    """
+    Represents a single task item with its metadata
+    
+    Attributes:
+        id (int): Unique identifier for the task
+        title (str): The description of the task
+        priority (str): Priority level ('High', 'Medium', 'Low')
+        category (str): A category to group the task
+        deadline (str, optional): A due date in 'YYYY-MM-DD' format
+        created_at (str): ISO format timestamp of when the task was created
+        completed (bool): The completion status of the task
+        completed_at (str, optional): ISO format timestamp of when the task was completed
+    """
 
-    def __init__(self, task_id: int, title: str):
-        """
-        Initialize a new task
-        
-        Args:
-            task_id: Unique identifier for the task
-            title: Description of the task
-        """
+    def __init__(self, task_id: int, title: str, priority: str = 'Low', category: str = 'General', deadline: Optional[str] = None):
+        """Initializes a new Task object"""
     
         self.id = task_id
         self.title = title
+        self.priority = priority
+        self.category = category
+        self.deadline = deadline
         self.created_at = datetime.now().isoformat()
         self.completed = False
+        self.completed_at = None
+    
+    def mark_completed(self, status: bool = True):
+        """Marks the task's completion status and records the completion time."""
+        self.completed = status
+        self.completed_at = datetime.now().isoformat() if status else None
 
     def to_dict(self) -> Dict:
-        """Convert task object to dictionary for JSON serialization"""
+        """Converts Task object to dictionary for JSON serialization"""
         return {
             'id': self.id,
             'title': self.title,
+            'priority': self.priority,
+            'category': self.category,
+            'deadline': self.deadline,
             'created_at': self.created_at,
-            'completed': self.completed
+            'completed': self.completed,
+            'completed_at': self.completed_at
         }
     
     @classmethod
     def from_dict(cls, data: Dict) -> 'Task':
-        """Create task object from dictionary data"""
-        task = cls(data['id'], data['title'])
+        """Creates a Task object from a dictionary"""
+        task = cls(
+            data['id'], 
+            data['title'],
+            data.get('priority', 'Low'),
+            data.get('category', 'General'),
+            data.get('deadline', None)
+        )
         task.created_at = data.get('created_at', datetime.now().isoformat())
         task.completed = data.get('completed', False)
+        task.completed_at = data.get('completed_at', None)
         return task
     
     def __str__(self) -> str:
-        """String representation of the task"""
-        status = "✅" if self.completed else "⏳"
-        return f"{self.id}. [{status}] {self.title}"
+        """Returns a color-coded, formatted string representation of the task"""
+        status = f"{Colors.GREEN}✅ DONE{Colors.RESET}" if self.completed else f"{Colors.RED}⏳ TODO{Colors.RESET}"
+        p_color = Colors.get_priority_color(self.priority)
+        priority = f"{p_color}[{self.priority}]{Colors.RESET}"
+        deadline = f" | {Colors.YELLOW}📆 {self.deadline}{Colors.RESET}" if self.deadline else ""
+        cat = f"[{Colors.CYAN}{self.category}{Colors.RESET}]"
+
+        # Dim the title if the task is completed to simulate strikethrough
+        title_style = Colors.BOLD if not self.completed else "\033[2m"
+
+        return (f"{Colors.BOLD}{self.id}.{Colors.RESET} {status} "
+                f"{priority} {cat} {title_style}{self.title}{Colors.RESET}{deadline}")
 
 class TaskManager:
     """Manages a collection of tasks with file persistence"""
